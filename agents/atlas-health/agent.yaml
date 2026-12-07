@@ -1,0 +1,58 @@
+# Atlas Agent Engine manifest for atlas-health.
+# Owned by the DBA team. Reports the live state of Atlas clusters, read-only.
+name: atlas-health
+entrypoint: atlas_health.main:app
+framework: langgraph
+version: 0.1.0
+
+features:
+    durable_workflow: true
+    memory: false
+
+# Reachable only through A2A, and only from the incident-desk coordinator.
+# The OE enforces allowed_callers (403 and hidden from discovery otherwise);
+# caller_guard.py also refuses direct invocations that bypass A2A.
+a2a:
+    enabled: true
+    allowed_callers:
+        - "ws-6b0846a88f268c0cc7731871"
+    skills:
+        - name: cluster-health
+          description: >-
+              Reports the current state of a MongoDB Atlas cluster in the OpsAssistant
+              project: cluster status, MongoDB version and tier, open Atlas alerts, storage
+              used per database against the tier limit, and process metrics (connections,
+              network, opcounters) on dedicated clusters. Read-only. Returns facts and
+              numbers with timestamps, never remediation advice.
+          example_input: "Current state of cluster ops-runbook-assistant: status, open alerts and storage used."
+          example_output: "Cluster ops-runbook-assistant (Flex, AWS EU_CENTRAL_1, MongoDB 8.0) is IDLE. No open alerts. Storage 6.9 MB of 5 GB (0.13%) ..."
+    input_modes: ["text/plain"]
+    output_modes: ["text/plain"]
+
+# Each A2A call opens a new session here and holds a sandbox for about 10 minutes
+# (the platform idle timeout; scaling.*_idle_ttl_seconds was not applied in our tests).
+# 4 replicas = roughly 4 questions every 10 minutes.
+scaling:
+    replicas: 4
+
+# The Atlas Admin API tools run in the tool sandbox. Secret isolation comes from
+# workspace-scoped secrets, not from these lists: in our tests the lists did not
+# hide project-scoped secrets.
+sandboxes:
+    agent:
+        secrets: ["*"]
+        tools: []
+    tool:
+        secrets: ["*"]
+        tools:
+            - get_cluster_status
+            - list_open_alerts
+            - get_cluster_metrics
+            - get_storage_usage
+
+network:
+    egress:
+        - fqdn: api.anthropic.com
+          ports: [443]
+        - fqdn: cloud.mongodb.com
+          ports: [443]

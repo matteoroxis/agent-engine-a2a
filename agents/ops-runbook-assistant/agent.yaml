@@ -1,0 +1,56 @@
+# Atlas Agent Engine manifest for the Ops Runbook Assistant.
+name: ops-runbook-assistant
+# Python import path to the SDK App instance (src/ops_runbook_assistant/main.py).
+entrypoint: ops_runbook_assistant.main:app
+framework: langgraph
+version: 0.1.0
+
+features:
+    durable_workflow: true
+    # Long-term memory is not used: answers come from the runbook collections.
+    memory: false
+
+# Reachable only through A2A, and only from the incident-desk coordinator.
+# The OE enforces allowed_callers; caller_guard.py also refuses direct invocations.
+a2a:
+    enabled: true
+    allowed_callers:
+        - "ws-6b0846a88f268c0cc7731871"
+    skills:
+        - name: runbook-procedures
+          description: >-
+              Finds the operations team's runbook procedure for an alert, symptom or task
+              and returns the steps in order, with commands exactly as written and the
+              runbook sources. Answers only from the runbooks; knows nothing about the
+              live state of systems.
+          example_input: "Alert: MongoDB disk almost full on cluster ops-runbook-assistant. What is the procedure?"
+          example_output: "Runbook 'MongoDB disk full' applies. 1. Check logical size ... Sources: MongoDB disk full — Diagnosis (database/mongodb-disk-full.md)"
+    input_modes: ["text/plain"]
+    output_modes: ["text/plain"]
+
+# Each A2A call opens a new session here and holds a sandbox for about 10 minutes.
+# 4 replicas (the default) = roughly 4 questions every 10 minutes.
+scaling:
+    replicas: 4
+
+# All tools are read-only MongoDB / Voyage calls and run in the isolated tool sandbox.
+sandboxes:
+    agent:
+        secrets: ["*"]
+        tools: []
+    tool:
+        secrets: ["*"]
+        tools:
+            - search_runbooks
+            - get_runbook
+            - list_runbooks
+
+# Outbound access: Claude (LLM) and Voyage AI embeddings (direct or Atlas-provisioned key).
+network:
+    egress:
+        - fqdn: api.anthropic.com
+          ports: [443]
+        - fqdn: api.voyageai.com
+          ports: [443]
+        - fqdn: ai.mongodb.com
+          ports: [443]

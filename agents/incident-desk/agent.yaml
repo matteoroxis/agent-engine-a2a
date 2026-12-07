@@ -1,0 +1,37 @@
+# Atlas Agent Engine manifest for incident-desk.
+# The only agent the ops console talks to. It holds no data and no system
+# credentials: it finds specialist agents by skill and calls them over A2A.
+name: incident-desk
+entrypoint: incident_desk.main:app
+framework: langgraph
+version: 0.1.0
+
+features:
+    # The platform A2A tools (app.a2a_tools()) are not app.tool-wrapped, so a durable
+    # replay would re-send A2A calls and mint a second child execution. This agent
+    # never interrupts, so native LangGraph checkpoints are enough.
+    durable_workflow: false
+    memory: false
+
+# a2a.enabled gives the graph the platform A2A tools. "nobody" is not a
+# workspace id, so no agent can discover or call incident-desk back.
+a2a:
+    enabled: true
+    allowed_callers: ["nobody"]
+    skills:
+        - name: incident-desk
+          description: Entry point for on-call engineers. Not callable by other agents.
+
+sandboxes:
+    agent:
+        secrets: ["*"]
+        tools: []
+    tool:
+        secrets: ["*"]
+        tools: []
+
+# app.llm() calls go out from the tool sandbox.
+network:
+    egress:
+        - fqdn: api.anthropic.com
+          ports: [443]

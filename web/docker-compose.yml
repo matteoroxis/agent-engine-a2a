@@ -1,0 +1,18 @@
+# Incident Desk console (local). Start the agent stack first: `agentengine dev up`
+# in agents/ops-runbook-assistant, then: docker compose up -d --build
+name: ops-console
+
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3100:8080"
+    networks: [agent]
+
+networks:
+  agent:
+    # Network of the local `agentengine dev up` stack, so AGENT_API_BASE can reach it.
+    external: true
+    name: ops-runbook-assistant_default
